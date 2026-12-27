@@ -627,6 +627,12 @@ func (c *UncachedHTTPClient) getHTTPDataWithContext(ctx context.Context, method 
 						timer.Stop()
 						// Continue to retry
 					}
+
+					// The previous attempt consumed the request body, so rewind it.
+					r.Body, err = r.GetBody()
+					if err != nil {
+						return err
+					}
 				}
 			} else {
 				if statusCode < http.StatusOK || statusCode >= http.StatusMultipleChoices || resp.Code != OKCode {

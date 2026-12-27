@@ -624,6 +624,34 @@ func TestPutAccess(t *testing.T) {
 	}
 }
 
+func TestRetryResendsRequestBody(t *testing.T) {
+	var acls []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		acls = append(acls, r.PostFormValue("acl"))
+		resp, err := buildGoodResponse("")
+		if len(acls) == 1 {
+			resp, err = buildErrorResponse(InternalServerErrorCode, nil)
+		}
+		if err != nil {
+			t.Errorf("%s is not nil", err)
+		}
+		// net/http can hide a consumed body when it reuses the connection.
+		w.Header().Set("Connection", "close")
+		w.Write(resp)
+	}))
+	defer srv.Close()
+
+	cli := MockClient(srv.Listener.Addr().String(), "")
+
+	err := cli.PutAccess("testkey", Access{Type: User, ID: "testuser", AccessType: Read})
+	if err != nil {
+		t.Fatalf("%s is not nil", err)
+	}
+	if len(acls) != 2 || acls[0] == "" || acls[0] != acls[1] {
+		t.Fatalf("expected the same ACL in both attempts, got %q", acls)
+	}
+}
+
 func TestConcurrentDeletes(t *testing.T) {
 	var ops uint64
 	srv := buildConcurrentServer(200, func(r *http.Request) []byte {
